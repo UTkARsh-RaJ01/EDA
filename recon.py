@@ -116,7 +116,11 @@ def read_sheet(xls: pd.ExcelFile, sheet: str, markers: list[list[str]]) -> pd.Da
         seen[name] = seen.get(name, 0) + 1
         names.append(name if seen[name] == 1 else f"{name} ({seen[name]})")
     df.columns = names
-    return df.dropna(axis=0, how="all").reset_index(drop=True)
+    df = df.dropna(axis=0, how="all")
+    # A "Total" line at the bottom would otherwise be counted as one more payment.
+    first_cell = df.bfill(axis=1).iloc[:, 0].astype("string").str.strip()
+    is_total = first_cell.str.match(r"(?i)^(grand|sub)?[\s-]*total\b").fillna(False).astype(bool)
+    return df[~is_total].reset_index(drop=True)
 
 
 def load_workbook(file) -> tuple[dict[str, pd.DataFrame], dict[str, str | None]]:
@@ -257,6 +261,10 @@ def reconcile(frames: dict[str, pd.DataFrame], tolerance: float = 1.0) -> Result
     else:
         eb["_success"], eb["_bad"] = True, False
     eb = drop_duplicate_keys(eb)
+    for name, df in (("Cashfree", cf), ("Easebuzz", eb)):
+        no_id = int((df["_key"].isna()).sum())
+        if no_id:
+            r.warnings.append(f"{no_id} {name} rows have no ID. They count in the totals but cannot be matched.")
     eb_ok = eb[eb["_success"].astype(bool)]
 
     # ----- Shipdelight -----

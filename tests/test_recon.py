@@ -133,6 +133,15 @@ def test_header_below_a_title_and_wiq_batches():
     assert r.wiq_kind == "batch" and r.totals["wiq_net"] == 25
 
 
+def test_total_row_is_not_a_payment():
+    cashfree = pd.DataFrame({
+        "S.No": [1, 2, "Total"], "CashFree Reference Id": ["1001", None, None],
+        "Transaction Amount": [90, 50, 140]})
+    r = run(cashfree=cashfree)
+    assert r.totals["cf_collected"] == 140
+    assert "1 Cashfree rows have no ID" in r.warnings[0]
+
+
 def test_export_opens():
     sheets = pd.read_excel(io.BytesIO(exceptions_to_excel(run().exceptions)), sheet_name=None)
     assert "Summary" in sheets and len(sheets) == 12
